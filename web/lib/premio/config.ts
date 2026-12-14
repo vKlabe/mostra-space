@@ -33,6 +33,14 @@ export function premioPhase(edition: Edition, now = Date.now()) {
   if (now < Date.parse(edition.social_close_at)) return "social";
   return "judging";
 }
+export function isPremioExtensionActive(edition: Edition, now: number) {
+  return edition.year === PREMIO_YEAR &&
+    edition.rules_version === "2026-v2" &&
+    premioPhase(edition, now) === "applications";
+}
+export function getPremioApplicationDeadline(edition: Edition) {
+  return new Date(Date.parse(edition.applications_close_at) - 60_000).toISOString();
+}
 export function entryPath(year: number, slug: string) {
   return `${PREMIO_PATH}/${year}/${encodeURIComponent(slug)}`;
 }

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import T from "@/components/i18n/T";
 import JsonLd from "@/components/seo/JsonLd";
+import PremioExtensionNotice from "@/components/premio/PremioExtensionNotice";
 import { PremioCard, PremioDate } from "@/components/premio/PremioUi";
 import { getPublicAwards, getPublicEntries, getVisiblePremio } from "@/lib/premio/server";
-import { AWARD_KEYS, PREMIO_DASHBOARD, PREMIO_PATH, premioPhase } from "@/lib/premio/config";
+import { AWARD_KEYS, PREMIO_DASHBOARD, PREMIO_PATH, getPremioApplicationDeadline, isPremioExtensionActive, premioPhase } from "@/lib/premio/config";
 import { absoluteUrl, createPublicMetadata, NO_INDEX_METADATA } from "@/lib/seo/site";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
@@ -14,8 +15,8 @@ export async function generateMetadata() {
 export default async function PremioPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   const query = await searchParams;
   const page = Math.max(1, Math.min(10000, Math.floor(Number(query.page)) || 1));
-  const { edition, user, preview } = await getVisiblePremio();
-  const phase = premioPhase(edition);
+  const { edition, user, preview, now } = await getVisiblePremio();
+  const phase = premioPhase(edition, now);
   const { entries, count } = await getPublicEntries(edition, user?.id || null, Math.floor(page), query.q || "");
   const awards = await getPublicAwards(edition);
   const cta = user ? PREMIO_DASHBOARD : `${PREMIO_PATH}/iscriviti`;
@@ -33,11 +34,17 @@ export default async function PremioPage({ searchParams }: { searchParams: Promi
       <p className="mt-5 text-sm text-[var(--museum-bronze-light)]"><T textKey="premio.freePromise" /></p>
       <div className="mt-8 flex flex-wrap gap-3"><Link className="museum-button-primary" href={cta}><T textKey={heroCtaText} /></Link>
         <a className="museum-button-secondary" href="#candidature"><T textKey="premio.explore" /></a></div>
-      <p className="premio-note mt-5">
-        <T textKey={`premio.phase.${phase}`} />
-        {isUpcoming && <> <PremioDate value={edition.applications_open_at} /> · Europe/Rome</>}
-      </p>
-      {edition.published && <p className="premio-note mt-2"><T textKey="premio.deadline" /> <PremioDate value={new Date(Date.parse(edition.applications_close_at) - 60000).toISOString()} /> · Europe/Rome</p>}
+      {isPremioExtensionActive(edition, now) ? (
+        <PremioExtensionNotice edition={edition} className="mt-5 max-w-xl" />
+      ) : (
+        <>
+          <p className="premio-note mt-5">
+            <T textKey={`premio.phase.${phase}`} />
+            {isUpcoming && <> <PremioDate value={edition.applications_open_at} /> · Europe/Rome</>}
+          </p>
+          {edition.published && <p className="premio-note mt-2"><T textKey="premio.deadline" /> <PremioDate value={getPremioApplicationDeadline(edition)} /> · Europe/Rome</p>}
+        </>
+      )}
     </div><div className="premio-medallion" aria-hidden="true"><span>Premio Mostra.Space</span><strong>{edition.year}</strong><span>Arte · Ricerca · Identità</span></div></section>
     <section className="premio-section"><p className="museum-label"><T textKey="premio.threeArtists" /></p><h2 className="mt-3"><T textKey="premio.prizesTitle" /></h2>
       <div className="premio-prizes">{AWARD_KEYS.map((key, i) => <article className="premio-prize" key={key}>
@@ -59,7 +66,15 @@ export default async function PremioPage({ searchParams }: { searchParams: Promi
       <div className="mt-6 flex justify-between">{page > 1 ? <Link className="premio-text-link" href={`?page=${page - 1}&q=${encodeURIComponent(query.q || "")}#candidature`}><T textKey="premio.previous" /></Link> : <span />}
         {page * 24 < count && <Link className="premio-text-link" href={`?page=${page + 1}&q=${encodeURIComponent(query.q || "")}#candidature`}><T textKey="premio.next" /></Link>}</div>
     </section>
-    <section className="premio-section grid gap-7 md:grid-cols-2"><div className="premio-panel"><h2><T textKey="premio.socialTitle" /></h2><p className="premio-note mt-5"><T textKey="premio.socialExplanation" /></p><p className="premio-note mt-4"><T textKey="premio.notificationNote" /></p></div>
+    <section className="premio-section grid gap-7 md:grid-cols-2"><div className="premio-panel">
+      <h2><T textKey="premio.socialTitle" /></h2>
+      {edition.published && (
+        <p className="mt-4 text-sm font-semibold text-[var(--museum-bronze-light)]">
+          <T textKey="premio.socialCutoff" />
+          <span className="block"><PremioDate value={edition.social_close_at} /> · Europe/Rome</span>
+        </p>
+      )}
+      <p className="premio-note mt-5"><T textKey="premio.socialExplanation" /></p><p className="premio-note mt-4"><T textKey="premio.notificationNote" /></p></div>
       <div className="premio-panel"><p className="museum-label"><T textKey="premio.ceremony" /></p><h2 className="mt-4"><PremioDate value={edition.ceremony_at} /></h2><p className="premio-note mt-5"><T textKey="premio.ceremonyDescription" /></p><Link className="museum-button-secondary mt-5" href={`${PREMIO_PATH}/evento`}><T textKey="premio.eventDetails" /></Link></div></section>
     <section className="premio-section"><h2><T textKey="premio.faqTitle" /></h2><div className="mt-6 grid gap-3">{["free", "artists", "changes", "followers", "plans"].map(key => <details className="premio-panel" key={key}><summary className="cursor-pointer font-medium"><T textKey={`premio.faq.${key}.q`} /></summary><p className="premio-note mt-4"><T textKey={`premio.faq.${key}.a`} /></p></details>)}</div>
       {edition.published && <div className="premio-panel mt-6"><p className="museum-label">{edition.organizer}</p><p className="premio-note mt-3 whitespace-pre-wrap">{edition.jury_text}</p></div>}
